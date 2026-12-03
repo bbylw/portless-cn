@@ -7,7 +7,7 @@ export function Proxy() {
       <DocSection id="https-http2" title="HTTP/2 + HTTPS">
         <DocP>
           默认启用 HTTPS（带 HTTP/2）。浏览器将每个主机的 HTTP/1.1 连接数限制为 6 条，这会成为服务大量未打包文件的开发服务器（Vite、Nuxt
-          等）的瓶颈。HTTP/2 通过单一连接多路复用所有请求。
+          等）的瓶颈。HTTP/2 通过单一连接多路复用所有请求。在 Bun 下运行 HTTPS 代理需要 Bun 1.4.4 或更高版本，以支持按主机名的 SNI 证书与嵌套子域名的 HTTP/2。
         </DocP>
         <DocP>
           WebSocket 在两种协议版本上都可工作，因此开发服务器 HMR（Next.js、Vite 等）可通过代理工作：HTTP/1.1 的{" "}
@@ -15,14 +15,20 @@ export function Proxy() {
         </DocP>
         <DocP>首次运行时，portless 会生成一个本地 CA 并将其添加到系统信任存储。无浏览器警告，无需手动设置。</DocP>
         <CodeBlock
-          code={`# 使用你自己的证书（例如来自 mkcert）\nportless proxy start --cert ./cert.pem --key ./key.pem\n\n# 禁用 HTTPS（端口 80 上的纯 HTTP）\nportless proxy start --no-tls\n\n# 如果你在首次运行时跳过了信任提示，之后可再信任该 CA\nportless trust`}
+          code={`# 使用你自己的证书（例如来自 mkcert）\nportless proxy start --cert ./cert.pem --key ./key.pem\n\n# 禁用 HTTPS（端口 80 上的纯 HTTP）\nportless proxy start --no-tls\n\n# 如果你在首次运行时跳过了信任提示，之后可再信任该 CA（已信任时会静默退出）\nportless trust\n\n# 向局域网内的手机等设备分发本地 CA（输出二维码与 SHA-256 指纹，有效 10 分钟）\nportless trust --device`}
         />
         <DocP>
           在 Linux 上，<InlineCode>portless trust</InlineCode> 支持 Debian/Ubuntu、Arch、Fedora/RHEL/CentOS 以及 openSUSE（通过{" "}
-          <InlineCode>update-ca-certificates</InlineCode> 或 <InlineCode>update-ca-trust</InlineCode>）。在 Windows 上，它使用{" "}
-          <InlineCode>certutil</InlineCode> 将 CA 添加到系统信任存储。在 WSL 上，它会同时更新 Linux 信任存储和 Windows 当前用户的 Root
-          存储，以便 Windows 浏览器信任 portless 的 HTTPS 证书。在 WSL2 宿主上运行的 Linux 容器只使用 Linux 信任存储。
+          <InlineCode>update-ca-certificates</InlineCode> 或 <InlineCode>update-ca-trust</InlineCode>），并校验编译后的系统信任包；同时会在安装有 NSS{" "}
+          <InlineCode>certutil</InlineCode> 时更新当前用户的 Chrome/Chromium NSS 数据库（<InlineCode>~/.pki/nssdb</InlineCode> 或{" "}
+          <InlineCode>~/.local/share/pki/nssdb</InlineCode>）。在 NixOS 等声明式发行版上，请通过 <InlineCode>security.pki.certificateFiles</InlineCode> 添加{" "}
+          <InlineCode>ca.pem</InlineCode> 或使用 <InlineCode>--no-tls</InlineCode>。在 Windows 上使用 <InlineCode>certutil</InlineCode>；在 WSL
+          上会同时更新 Linux 与 Windows 当前用户的 Root 存储。
         </DocP>
+        <Callout>
+          macOS 嵌入式 WebView（如 <InlineCode>WKWebView</InlineCode> / cmux）可能忽略用户添加的根证书，此时请使用 <InlineCode>--no-tls</InlineCode>。远程 SSH
+          会话中代理运行在远端主机，转发 HTTPS 时请使用 <InlineCode>--no-tls</InlineCode> 或在本地导入远端的 <InlineCode>ca.pem</InlineCode>。
+        </Callout>
       </DocSection>
 
       <DocSection id="unprivileged" title="非特权模式">
@@ -52,11 +58,12 @@ export function Proxy() {
           <InlineCode>portless hosts sync</InlineCode>；使用自定义 TLD 时代理启动时会提示这一点。
         </DocP>
         <DocP>
-          该模式会记录在状态目录中，因此自动启动会复用它，<InlineCode>PORTLESS_UNPRIVILEGED=1</InlineCode> 无需标志即可选中它。它绝不请求{" "}
+          停止代理后，自动启动与裸 <InlineCode>proxy start</InlineCode> 会同时记住非特权模式及其 HTTPS 选择。再次传入{" "}
+          <InlineCode>--unprivileged</InlineCode>（不带 <InlineCode>--https</InlineCode>）或传入 <InlineCode>--no-tls</InlineCode> 可切回纯 HTTP；设置{" "}
+          <InlineCode>PORTLESS_UNPRIVILEGED=0</InlineCode> 可切回提权模式，<InlineCode>PORTLESS_UNPRIVILEGED=1</InlineCode> 无需标志即可选中它。它绝不请求{" "}
           <InlineCode>sudo</InlineCode>，这也意味着无 TTY 时不退出的规则不适用：代理可以在全新机器上由脚本或 Agent 自动启动。在 LAN
-          模式下，该标志只省去 sudo 这一步，因为 LAN 模式本来就需要远程对端。在 <InlineCode>service install</InlineCode> 下服务仍以 root
-          运行，因此该标志在那里并不能消除提示，但会保留其他效果：除非传入 <InlineCode>--https</InlineCode>，否则在端口 80 上以纯 HTTP
-          提供服务、关闭 hosts 同步、仅接受回环对端。
+          模式下，该标志只省去 sudo 这一步，因为 LAN 模式本来就需要远程对端。在 <InlineCode>service install</InlineCode> 下安装仍可能需要管理员权限，但会保留其他效果：除非传入{" "}
+          <InlineCode>--https</InlineCode>，否则在端口 80 上以纯 HTTP 提供服务、关闭 hosts 同步、仅接受回环对端。
         </DocP>
         <Callout>
           在开启了应用防火墙的 Mac 上，首次通配符绑定会为 Node 弹出「是否允许传入连接」提示。无需密码，无论你怎么回答，代理仍会拒绝非回环对端。
@@ -83,25 +90,41 @@ export function Proxy() {
           </div>
         </div>
         <DocP>
-          portless 会自动在子进程中设置 <InlineCode>NODE_EXTRA_CA_CERTS</InlineCode>，以便 Node.js 信任 portless CA。如果你在 portless
-          之外运行一个独立的 Node.js 进程，请手动将其指向 CA：<InlineCode>NODE_EXTRA_CA_CERTS=~/.portless/ca.pem</InlineCode>。或者，使用{" "}
-          <InlineCode>--no-tls</InlineCode> 使用纯 HTTP。
+          portless 会自动在子进程中设置 <InlineCode>NODE_EXTRA_CA_CERTS</InlineCode>，以便 Node.js 信任 portless CA；若该变量已设置（例如指向企业 CA 证书包），portless
+          会将其与 portless CA 合并为组合证书包，而不是覆盖它。对于在 portless 之外运行的兄弟 Node.js 进程（如 Vitest、Playwright），可执行{" "}
+          <InlineCode>eval "$(portless env)"</InlineCode> 导出合并后的 CA 信任与服务 URL，或手动指向 <InlineCode>~/.portless/ca.pem</InlineCode>。
         </DocP>
         <DocP>
-          portless 会检测到这种错误配置，并返回 <InlineCode>508 Loop Detected</InlineCode> 以及指向此修复方案的提示消息。
+          如果基于 Vite 的工具（如 Storybook）通过 portless 加载但其 HMR WebSocket 仍直连应用端口，可在 <InlineCode>vite.config.ts</InlineCode> 中读取{" "}
+          <InlineCode>process.env.PORTLESS_URL</InlineCode> 设置 <InlineCode>server.hmr</InlineCode>（Vite 8.1+ 为 <InlineCode>server.ws</InlineCode>）的{" "}
+          <InlineCode>protocol</InlineCode> 与 <InlineCode>clientPort</InlineCode>。
+        </DocP>
+        <DocP>
+          portless 会检测到代理循环错误配置，并返回 <InlineCode>508 Loop Detected</InlineCode> 以及指向此修复方案的提示消息。
         </DocP>
       </DocSection>
 
       <DocSection id="errors" title="错误响应">
         <DocP>
-          当 portless 自身返回错误时（未知主机返回 404、误导向请求返回 421、应用不可达返回 502、请求循环返回 508），浏览器会看到带品牌样式的 HTML
-          页面。而 <InlineCode>Accept</InlineCode> 头不包含 <InlineCode>text/html</InlineCode> 的客户端（例如 curl 或{" "}
-          <InlineCode>fetch</InlineCode>）会收到简短的 JSON 响应体。
+          当 portless 自身返回错误时，会设置 <InlineCode>X-Portless: 1</InlineCode> 与 <InlineCode>Vary: Accept</InlineCode>：未知主机返回{" "}
+          <InlineCode>404</InlineCode>（<InlineCode>not_found</InlineCode>）、客户端停止发送请求体超过 15 秒返回 <InlineCode>408</InlineCode>（
+          <InlineCode>request_timeout</InlineCode>）、误导向请求返回 <InlineCode>421</InlineCode>（<InlineCode>misdirected_request</InlineCode>）、应用不可达返回{" "}
+          <InlineCode>502</InlineCode>（<InlineCode>bad_gateway</InlineCode>）、每后端等待队列超过 30 秒或达到 512 个等待请求返回 <InlineCode>503</InlineCode>（
+          <InlineCode>service_unavailable</InlineCode>）、上传完成后后端超过 120 秒未返回响应头返回 <InlineCode>504</InlineCode>（
+          <InlineCode>gateway_timeout</InlineCode>）、请求循环返回 <InlineCode>508</InlineCode>（<InlineCode>loop_detected</InlineCode>）。浏览器会看到带品牌样式的
+          HTML 页面，而 <InlineCode>Accept</InlineCode> 头不包含 <InlineCode>text/html</InlineCode> 的客户端会收到简短的 JSON 响应体。
         </DocP>
         <CodeBlock
           code={`{\n  "error": "bad_gateway",\n  "upstream": "myapp.localhost",\n  "message": "..."\n}`}
         />
-        <DocP>来自你自己应用的响应会原样转发。portless TLD 之外的主机名（例如被 DNS 屏蔽列表指向 127.0.0.1 的站点）会得到 421 Misdirected Request，而不是应用列表。</DocP>
+        <DocP>
+          来自你自己应用的响应会原样转发。portless TLD 之外的主机名（例如被 DNS 屏蔽列表指向 127.0.0.1 的站点）绝不会返回应用列表：在使用 portless 生成证书的 HTTPS 下会拒绝签发证书导致 TLS 握手失败；在自定义证书、纯 HTTP 或仅 Host 头不匹配时返回{" "}
+          <InlineCode>421 Misdirected Request</InlineCode>。
+        </DocP>
+        <DocP>
+          当 <InlineCode>portless.localhost</InlineCode>（或已解析到代理的 <InlineCode>portless.&lt;tld&gt;</InlineCode>）未注册同名应用时，访问该地址会展示活动路由仪表板（默认 HTML，带{" "}
+          <InlineCode>Accept: application/json</InlineCode> 时返回 JSON）。404 页面中指向运行中应用的链接会保留原始请求路径与查询参数。
+        </DocP>
         <DocP>
           代理会并行连接 IPv4 与 IPv6 回环，并采用第一个成功的连接，不会用计时器放弃任一协议族。同时监听两个协议族的后端可能多接受一条未发送 HTTP
           请求便关闭的连接；后续请求会尽可能复用胜出的连接。遇到上游 502 错误时，先用 <InlineCode>portless proxy stop</InlineCode>{" "}

@@ -20,9 +20,15 @@ export function Operations() {
         </DocP>
         <DocP>
           所选的服务配置会被写入 launchd、systemd 或任务计划程序，并在重启后复用。<InlineCode>portless service status</InlineCode>
-          会报告已安装的端口、HTTPS 模式、TLD、LAN 模式、通配符模式以及状态目录。macOS 和 Linux 会安装 root 拥有的服务，以便端口 443
-          能在开机时绑定。Windows 安装一个以 SYSTEM 运行的任务计划程序启动任务。安装和移除可能需要管理员权限。
+          会报告已安装的端口、HTTPS 模式、TLD、LAN 模式、通配符模式以及状态目录。macOS 使用 root 拥有的 LaunchDaemon，并会将 Homebrew{" "}
+          <InlineCode>Cellar</InlineCode> 路径替换为版本稳定的 <InlineCode>opt</InlineCode> 链接（如 <InlineCode>/opt/homebrew/opt/node/bin/node</InlineCode>），确保{" "}
+          <InlineCode>brew upgrade</InlineCode> 后仍可正常启动。Windows 安装一个以 SYSTEM 运行的任务计划程序启动任务。安装和移除可能需要管理员权限。
           <InlineCode>portless clean</InlineCode> 会自动移除该服务。
+        </DocP>
+        <DocP>
+          在 Linux 上，若 Node 安装在用户主目录下（nvm、fnm、volta、mise），<InlineCode>portless service install</InlineCode> 会创建 systemd 用户服务（
+          <InlineCode>~/.config/systemd/user/portless.service</InlineCode>），以当前用户运行并在启动时从 <InlineCode>PATH</InlineCode> 解析{" "}
+          <InlineCode>node</InlineCode>；如需开机自启可执行 <InlineCode>loginctl enable-linger &lt;username&gt;</InlineCode>。systemd 单元将重启限制在每 60 秒最多 5 次。
         </DocP>
       </DocSection>
 
@@ -34,9 +40,9 @@ export function Operations() {
         <CodeBlock code={`portless clean\nportless clean --yes    # CI 或无终端时跳过确认`} />
         <DocP>
           该命令会预览这些操作并请求确认；在 CI 或无终端时使用 <InlineCode>--yes</InlineCode>（或 <InlineCode>-y</InlineCode>）。
-          macOS/Linux 可能会提示输入 <InlineCode>sudo</InlineCode>，失败的 CA、状态文件与 hosts 步骤会以 sudo
-          对同一组白名单目标重试。如果无法确认代理已停止，其 PID、端口、运行时标记文件与 CA 文件会被保留，CA 也保持受信任。服务、CA、状态文件与
-          hosts 清理失败会产生非零退出码。
+          在 macOS 上会按指纹从登录和系统钥匙串移除所有匹配的 <InlineCode>portless Local CA</InlineCode> 证书；在 Linux 上同时移除 Chrome/Chromium NSS 数据库条目。
+          macOS/Linux 上失败的 CA、状态文件与 hosts 步骤（格式损坏的 hosts 区块除外）会以 sudo 对同一组白名单目标重试。如果无法确认代理已停止，其 PID、端口、运行时标记文件与 CA 文件会被保留，CA 也保持受信任；如果 Tailscale 共享清理失败，会保留{" "}
+          <InlineCode>routes.json</InlineCode> 供后续重试。服务、CA、状态文件与 hosts 清理失败会产生非零退出码。
         </DocP>
         <DocP>
           通过 <InlineCode>--cert</InlineCode> 和 <InlineCode>--key</InlineCode> 传入的自定义证书路径不会被删除。如果信任存储移除仍然失败，portless
@@ -59,8 +65,9 @@ export function Operations() {
           可禁用。如果某个路由主机名无法解析，注册它的命令会给出警告，并提示你运行 <InlineCode>portless hosts sync</InlineCode>。
         </DocP>
         <DocP>
-          手动同步会将 portless 管理的条目与当前路由对齐，并在没有路由时移除过期条目。写入前必须成功读取 hosts
-          文件，并逐条校验写入结果。读取或校验失败时会走正常的同步错误路径。
+          手动同步会将 portless 管理的条目与当前路由对齐，并在没有路由时移除过期条目。hosts 文件更新通过临时文件与重命名原子写入；若 portless 区块格式损坏（例如缺少{" "}
+          <InlineCode># portless-end</InlineCode> 标记），<InlineCode>portless hosts sync</InlineCode>、<InlineCode>portless hosts clean</InlineCode> 与{" "}
+          <InlineCode>portless clean</InlineCode> 会保持 <InlineCode>/etc/hosts</InlineCode> 不变并以非零退出码退出，请手动修复后重试。
         </DocP>
       </DocSection>
 
@@ -83,8 +90,13 @@ export function Operations() {
         </DocP>
         <DocP>
           在 Windows 上，prune 无法验证或信号化进程组，只移除过期路由与 Tailscale 共享并报告端口占用进程。prune 与 clean
-          仅在可执行文件名匹配时才停止已记录的 ngrok 与 cloudflared 隧道（包括 Windows 上）。<InlineCode>portless run</InlineCode>{" "}
-          启动时也会尝试停止已记录的孤立进程组。
+          仅在可执行文件名匹配时才停止已记录的 ngrok、cloudflared 与 NetBird 隧道（包括 Windows 上）。被过期 Tailscale Serve/Funnel 记录引用的应用端口会保持保留状态，请先运行{" "}
+          <InlineCode>portless prune</InlineCode> 清理后再复用。<InlineCode>portless run</InlineCode> 启动时也会尝试停止已记录的孤立进程组。
+        </DocP>
+        <DocP>
+          在 Windows 上，portless 通过 <InlineCode>cmd.exe</InlineCode> 运行被包装的命令。如果某个服务器忽略 <InlineCode>PORT</InlineCode> 且无法自动注入端口参数，可先运行{" "}
+          <InlineCode>portless proxy start</InlineCode>，在固定端口启动服务，再用 <InlineCode>portless alias &lt;name&gt; &lt;port&gt;</InlineCode> 映射；在 PowerShell 中也可用单引号传递{" "}
+          <InlineCode>portless myapp powershell -NoProfile -Command 'next dev -p $env:PORT'</InlineCode>。
         </DocP>
         <Callout tone="emerald">
           如果 portless 在非交互式环境中退出，通常是因为没有 TTY 或设置了 <InlineCode>CI=1</InlineCode>。这是预期行为，错误信息会说明需要

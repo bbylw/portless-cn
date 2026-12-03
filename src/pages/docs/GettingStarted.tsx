@@ -24,7 +24,9 @@ export function GettingStarted() {
           ))}
         </div>
         <Callout>
-          portless 仍处于 1.0 之前版本。按项目安装时，不同贡献者可能运行不同版本；状态目录格式可能在版本之间变化，遇到异常可重新运行 <InlineCode>portless trust</InlineCode>。
+          portless 仍处于 1.0 之前版本。请通过 <InlineCode>npm install -D portless</InlineCode>（由 lockfile 锁定）或在{" "}
+          <InlineCode>.tool-versions</InlineCode> 等版本管理器配置中固定版本，以便团队成员使用同一版本；状态目录格式可能在版本之间变化，遇到异常可重新运行{" "}
+          <InlineCode>portless trust</InlineCode>。
         </Callout>
       </DocSection>
 
@@ -43,9 +45,15 @@ export function GettingStarted() {
         </DocP>
         <DocP>
           自动启动时，portless 仅在代理意外退出后复用已保存的端口、TLS、TLD 与 LAN 设置。正常执行{" "}
-          <InlineCode>portless proxy stop</InlineCode> 会清除它们，因此下次启动使用当次传入的标志与环境变量。显式标志与环境变量（
-          <InlineCode>PORTLESS_PORT</InlineCode>、<InlineCode>PORTLESS_HTTPS</InlineCode> 等）始终优先，因此{" "}
-          <InlineCode>PORTLESS_PORT</InlineCode> 会让代理在该端口启动，而不是已保存的端口。
+          <InlineCode>portless proxy stop</InlineCode> 会清除它们，但非特权代理会保留非特权模式及其 HTTPS 选择，供自动启动与裸{" "}
+          <InlineCode>proxy start</InlineCode> 复用。显式标志与环境变量（<InlineCode>PORTLESS_PORT</InlineCode>、
+          <InlineCode>PORTLESS_HTTPS</InlineCode> 等）始终优先。
+        </DocP>
+        <DocP>
+          使用 <InlineCode>--quiet</InlineCode> 或 <InlineCode>PORTLESS_QUIET=1</InlineCode> 可隐藏启动状态行（横幅、代理运行状态、名称、主机名、前缀、端口与{" "}
+          <InlineCode>Running:</InlineCode> 行），同时保留应用 URL、警告、错误、代理启动输出与 monorepo URL 表格。当被包装的运行时（如 Elixir、Phoenix、Erlang）自带交互式 stdin 处理器时，使用{" "}
+          <InlineCode>--no-stdin</InlineCode> 分离 stdin。重复 <InlineCode>--name</InlineCode> 可让单个开发服务器同时绑定多个主机名（第一个名称设置{" "}
+          <InlineCode>PORTLESS_URL</InlineCode> 并承接隧道）。
         </DocP>
         <DocP>
           portless 将按用户状态存储在 <InlineCode>~/.portless</InlineCode>。当代理以 sudo 运行时，它会从调用用户的 home
@@ -59,36 +67,43 @@ export function GettingStarted() {
 
       <DocSection id="framework-flags" title="框架参数注入">
         <DocP>
-          对于忽略 <InlineCode>PORT</InlineCode> 的框架（Vite、VitePlus、VitePress、Astro、React Router、Angular、Expo、React Native、
+          对于忽略 <InlineCode>PORT</InlineCode> 的框架（Vite、VitePlus、VitePress、Vinext、Astro、React Router、Angular、Expo、React Native、
           Wrangler），portless 会自动注入正确的 <InlineCode>--port</InlineCode> 参数，并在需要时同时注入匹配的 <InlineCode>--host</InlineCode> 参数（
-          Wrangler 为 <InlineCode>--ip</InlineCode>）。
+          Wrangler 为 <InlineCode>--ip</InlineCode>，且 <InlineCode>wrangler dev</InlineCode> 还会额外获得 <InlineCode>--inspector-port 0</InlineCode>{" "}
+          以避免并行 worktree 在 9229 端口冲突，除非已显式配置）。
         </DocP>
         <DocList>
           <li>
-            注入会穿透到以框架或已知运行器开头的 package 脚本（<InlineCode>"dev": "vite"</InlineCode>、<InlineCode>"dev": "bunx vite"</InlineCode>）。
+            注入会穿透以框架或已知运行器（<InlineCode>bun</InlineCode>、<InlineCode>bunx</InlineCode>、<InlineCode>npx</InlineCode>、
+            <InlineCode>pnpx</InlineCode>、<InlineCode>yarn</InlineCode>、<InlineCode>pnpm</InlineCode>、<InlineCode>npm</InlineCode>）开头的 package 脚本，因此{" "}
+            <InlineCode>bun vite dev</InlineCode>、<InlineCode>bun --bun vite dev</InlineCode> 与 <InlineCode>bun run --bun dev</InlineCode> 都能获得参数。
           </li>
           <li>
             只有框架的服务端命令会获得这些参数（<InlineCode>dev</InlineCode>、<InlineCode>serve</InlineCode>、<InlineCode>preview</InlineCode>、
-            <InlineCode>start</InlineCode>、裸 <InlineCode>vite</InlineCode> 或 <InlineCode>vite [root]</InlineCode>）。
+            <InlineCode>start</InlineCode>、裸 <InlineCode>vite</InlineCode> 或 <InlineCode>vite [root]</InlineCode>）；<InlineCode>vinext dev</InlineCode>{" "}
+            获得 <InlineCode>--port</InlineCode> 与 <InlineCode>--host</InlineCode>，<InlineCode>vinext start</InlineCode> 获得 <InlineCode>--port</InlineCode> 与{" "}
+            <InlineCode>--hostname</InlineCode>。
           </li>
           <li>
-            不提供服务的命令（如 <InlineCode>vite build</InlineCode>、<InlineCode>vite optimize</InlineCode>、<InlineCode>vp test</InlineCode> 或{" "}
-            <InlineCode>astro check</InlineCode>）会拒绝这些参数并原样保留。
+            不提供服务的命令（如 <InlineCode>vite build</InlineCode>、<InlineCode>vite optimize</InlineCode>、<InlineCode>vp test</InlineCode>、
+            <InlineCode>astro check</InlineCode>、<InlineCode>vinext build</InlineCode>）会拒绝这些参数并原样保留。
           </li>
           <li>
             Expo 的连接模式（<InlineCode>--localhost</InlineCode>、<InlineCode>--lan</InlineCode>、<InlineCode>--tunnel</InlineCode>）会被保留，同时仍然注入所分配的端口。
+            对 <InlineCode>bun --bun</InlineCode>（或 <InlineCode>-b</InlineCode>），portless 会在子进程环境中省略 <InlineCode>HOST</InlineCode> 以避免破坏 Next.js Fast Refresh。
           </li>
         </DocList>
         <DocP>
-          当附加参数对其无效时，portless 会保留脚本原样：复合命令（<InlineCode>&&</InlineCode>、<InlineCode>|</InlineCode>、{" "}
-          <InlineCode>;</InlineCode>）、尾部 <InlineCode>#</InlineCode> 注释、其自身的 <InlineCode>--</InlineCode> 选项终止符、环境前缀（
-          <InlineCode>NODE_ENV=production vite</InlineCode>）、委派给另一个脚本（<InlineCode>"dev": "npm run dev:vite"</InlineCode>），或脚本名之前带有运行器参数（
-          <InlineCode>bun run --bun dev</InlineCode>）。
+          命令参数支持 <InlineCode>{"{PORT}"}</InlineCode>、<InlineCode>{"{HOST}"}</InlineCode> 与 <InlineCode>{"{PORTLESS_URL}"}</InlineCode> 占位符（例如{" "}
+          <InlineCode>portless run my-server --port {"{PORT}"} --host {"{HOST}"}</InlineCode>），在框架参数注入前展开且不禁用其余自动注入。若工具读取不同的环境变量名，可用{" "}
+          <InlineCode>--port-var</InlineCode> 与 <InlineCode>--host-var</InlineCode>（如 Laravel 的 <InlineCode>SERVER_PORT</InlineCode> /{" "}
+          <InlineCode>SERVER_HOST</InlineCode>）重命名。
         </DocP>
-        <Callout>
-          这些情况会保留它们自己的端口，因此需要你在脚本中自行设置。portless 无法归类的脚本也会原样保留，例如在它未跟踪参数语法的 CLI 上、子命令之前的某个参数（
-          <InlineCode>vp --mode dev build</InlineCode>）。
-        </Callout>
+        <DocP>
+          当附加参数对其无效时（复合命令 <InlineCode>&&</InlineCode>/<InlineCode>|</InlineCode>/<InlineCode>;</InlineCode>、尾部 <InlineCode>#</InlineCode> 注释、自带{" "}
+          <InlineCode>--</InlineCode>、环境前缀、委派脚本，或通过 <InlineCode>sh -c</InlineCode> 包装的命令），portless 会保留脚本原样。此时请使用{" "}
+          <InlineCode>{"{PORT}"}</InlineCode> 占位符，或在 macOS/Linux 上用单引号配合 <InlineCode>sh -c</InlineCode> 让子 shell 展开 <InlineCode>$PORT</InlineCode>。
+        </DocP>
         <DocP>
           在使用 Turbo 的 workspace 根目录，Turbo 会自行启动每个包脚本，因此 portless 只设置 <InlineCode>PORT</InlineCode> 和{" "}
           <InlineCode>HOST</InlineCode>，不注入参数。请在框架配置中读取它们（例如 Vite 从 <InlineCode>process.env</InlineCode> 设置{" "}

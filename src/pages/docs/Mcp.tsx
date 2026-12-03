@@ -7,8 +7,10 @@ export function Mcp() {
       <DocSection id="overview" title="启动服务器">
         <CodeBlock code={`portless mcp [--tools <profiles>]`} />
         <DocP>
-          启动一个 stdio MCP 服务器，通过标准输入输出交换按行分隔的 JSON-RPC 消息。<InlineCode>--tools</InlineCode>{" "}
-          接受逗号分隔的配置组。默认为 <InlineCode>core</InlineCode>；<InlineCode>default</InlineCode> 是{" "}
+          启动一个 stdio MCP 服务器，通过标准输入输出交换按行分隔的 JSON-RPC 消息。支持 MCP <InlineCode>2026-07-28</InlineCode>（
+          <InlineCode>server/discover</InlineCode> 与按请求 <InlineCode>_meta</InlineCode>）以及旧版 <InlineCode>initialize</InlineCode> 协议{" "}
+          <InlineCode>2025-11-25</InlineCode> 至 <InlineCode>2024-11-05</InlineCode>（含 <InlineCode>2025-03-26</InlineCode> JSON-RPC 批处理）。
+          <InlineCode>--tools</InlineCode> 接受逗号分隔的配置组。默认为 <InlineCode>core</InlineCode>；<InlineCode>default</InlineCode> 是{" "}
           <InlineCode>core</InlineCode> 的别名，<InlineCode>full</InlineCode> 是 <InlineCode>all</InlineCode> 的别名。
         </DocP>
       </DocSection>
@@ -17,7 +19,7 @@ export function Mcp() {
         <DocTable
           columns={["配置组", "工具"]}
           rows={[
-            [<InlineCode key="core">core</InlineCode>, <span key="core-tools" className="font-mono text-[12.5px]">list、get、alias_add、alias_remove、tools_profiles</span>],
+            [<InlineCode key="core">core</InlineCode>, <span key="core-tools" className="font-mono text-[12.5px]">list、get、env、alias_add、alias_remove、tools_profiles</span>],
             [<InlineCode key="proxy">proxy</InlineCode>, <span key="proxy-tools" className="font-mono text-[12.5px]">proxy_start、proxy_stop</span>],
             [<InlineCode key="diag">diagnostics</InlineCode>, <span key="diag-tools" className="font-mono text-[12.5px]">doctor、prune、version</span>],
             [<InlineCode key="all">all</InlineCode>, "上述配置组中的所有工具"],
@@ -27,7 +29,7 @@ export function Mcp() {
           除 <InlineCode>tools_profiles</InlineCode> 外，所有工具都接受共享的 <InlineCode>cwd</InlineCode>、{" "}
           <InlineCode>extraArgs</InlineCode> 和 <InlineCode>timeoutMs</InlineCode> 参数。<InlineCode>cwd</InlineCode>{" "}
           默认为服务器的工作目录，<InlineCode>extraArgs</InlineCode> 会追加在工具的类型化参数之后，<InlineCode>timeoutMs</InlineCode>{" "}
-          默认为 120000。<InlineCode>list</InlineCode>、<InlineCode>get</InlineCode> 与 <InlineCode>doctor</InlineCode>{" "}
+          默认为 120000。<InlineCode>list</InlineCode>、<InlineCode>get</InlineCode>、<InlineCode>env</InlineCode> 与 <InlineCode>doctor</InlineCode>{" "}
           工具同样可以传入 <InlineCode>--json</InlineCode> 获取 JSON 输出。
         </DocP>
         <DocP>

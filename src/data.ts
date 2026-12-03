@@ -6,7 +6,7 @@ declare const __UPSTREAM_VERSION__: string | undefined;
 export const upstreamVersion: string =
   typeof __UPSTREAM_VERSION__ === "string" && __UPSTREAM_VERSION__.length > 0
     ? __UPSTREAM_VERSION__
-    : "0.18.1";
+    : "0.19.0";
 
 export const heroDiff = {
   before: '"dev": "next dev"',
@@ -49,12 +49,12 @@ export const features = [
   {
     icon: "⚡",
     title: "框架自动适配",
-    desc: "为 Next.js、Vite、VitePress、Astro、Expo、Wrangler 等自动注入正确的 --port 和 --host 参数。",
+    desc: "为 Next.js、Vite、Vinext、VitePress、Astro、Expo、Wrangler 等自动注入正确的 --port 和 --host 参数。",
   },
   {
     icon: "🤝",
-    title: "Tailscale / ngrok / Cloudflare 共享",
-    desc: "--tailscale 在 tailnet 上共享，--funnel 暴露到公共互联网，--ngrok 与 --cloudflare 生成公共隧道 URL。",
+    title: "Tailscale / ngrok / NetBird / Cloudflare 共享",
+    desc: "--tailscale 在 tailnet 上共享，--funnel 暴露到公共互联网，--ngrok、--netbird 与 --cloudflare 生成远程共享隧道。",
   },
 ];
 
@@ -101,8 +101,8 @@ export const commands = [
     desc: "把 -- 之后的参数传给脚本（monorepo 根目录传给每个应用）",
   },
   {
-    cmd: "portless run [--name <name>] [--prefix <label>] [cmd] [args...]",
-    desc: "推断名称，通过代理运行命令",
+    cmd: "portless run [--name <name>] [--prefix <label>] [--no-worktree] [cmd] [args...]",
+    desc: "推断名称，通过代理运行命令（可重复 --name 绑定多个主机名）",
   },
   {
     cmd: "portless get <name>",
@@ -110,7 +110,11 @@ export const commands = [
   },
   {
     cmd: "portless get <name> --json",
-    desc: "以 JSON 打印输入名称、主机名与 URL",
+    desc: "以 JSON 打印输入名称、主机名与 URL（匹配到活动路由时包含 port）",
+  },
+  {
+    cmd: "portless env [name] [VAR=name...] [--no-worktree] [--json]",
+    desc: "为兄弟进程（如 Vitest、Playwright）导出 CA 信任、LAN 模式与服务 URL",
   },
   {
     cmd: "portless <name> <cmd> [args...]",
@@ -170,7 +174,11 @@ export const commands = [
   },
   {
     cmd: "portless trust",
-    desc: "将本地 CA 添加到系统信任存储",
+    desc: "将本地 CA 添加到系统信任存储（Linux 同时更新 Chrome/Chromium NSS）",
+  },
+  {
+    cmd: "portless trust --device",
+    desc: "通过局域网临时路径与二维码向手机等设备分发本地 CA 证书（持续 10 分钟）",
   },
   {
     cmd: "portless clean",
@@ -197,8 +205,12 @@ export const commands = [
     desc: "从 /etc/hosts 移除 portless 条目",
   },
   {
+    cmd: "portless completion <bash|zsh|fish>",
+    desc: "打印 bash、zsh 或 fish 的 Shell 自动补全脚本",
+  },
+  {
     cmd: "portless mcp [--tools <profiles>]",
-    desc: "启动 stdio MCP 服务器，供 Agent 查询路由、管理别名、控制代理并诊断",
+    desc: "启动 stdio MCP 服务器，供 Agent 查询路由、导出环境变量、管理别名、控制代理并诊断",
   },
   {
     cmd: "portless proxy start",
@@ -269,23 +281,38 @@ export const options = [
   { flag: "--state-dir <path>", desc: "配合 service install 使用自定义状态目录" },
   { flag: "--script <name>", desc: "运行特定的 package.json 脚本（默认：dev；仅零参数模式与 portless run）" },
   { flag: "--app-port <number>", desc: "为应用使用固定端口（跳过自动分配；多应用启动时拒绝 PORTLESS_APP_PORT，请改用各应用的 appPort）" },
+  { flag: "--quiet", desc: "隐藏启动状态行（横幅、代理状态、名称、主机名、前缀、端口与 Running 行）；应用 URL、警告、错误与多应用表格仍可见（同 PORTLESS_QUIET=1）" },
+  { flag: "--no-stdin", desc: "忽略子进程的 stdin，适用于 Elixir、Phoenix、Erlang 等交互式 stdin 运行时" },
+  { flag: "--port-var <name>", desc: "指定传递应用端口的环境变量名（默认：PORT；同 PORTLESS_PORT_VAR 或 portVar）" },
+  { flag: "--host-var <name>", desc: "指定传递应用主机的环境变量名（默认：HOST；同 PORTLESS_HOST_VAR 或 hostVar）" },
   { flag: "--tailscale", desc: "在你的 Tailscale 网络（tailnet）上共享应用" },
+  { flag: "--tailscale-port <port>", desc: "固定 Tailscale 共享端口（Serve 1–65535，Funnel 443/8443/10000）；隐含 --tailscale" },
+  { flag: "--tailscale-service[=<name>]", desc: "暴露为 Tailscale Service（省略名称时使用应用基础名）" },
   { flag: "--funnel", desc: "通过 Tailscale Funnel 公开共享应用" },
   { flag: "--ngrok", desc: "通过 ngrok 公开共享应用" },
+  { flag: "--ngrok-url <url>", desc: "固定自定义或静态 ngrok URL；隐含 --ngrok" },
+  { flag: "--netbird", desc: "通过 NetBird 共享应用" },
+  { flag: "--netbird-password <pw>", desc: "设置 NetBird 访问密码；隐含 --netbird" },
+  { flag: "--netbird-pin <code>", desc: "设置 NetBird 访问 PIN 码；隐含 --netbird" },
+  { flag: "--netbird-groups <csv>", desc: "设置逗号分隔的 NetBird 用户组；隐含 --netbird" },
   { flag: "--cloudflare", desc: "通过 Cloudflare Quick Tunnel 公开共享应用" },
   { flag: "--force", desc: "杀掉现有进程并接管其路由；portless alias 中覆盖已有路由并停止冲突应用" },
-  { flag: "--name <name>", desc: "使用 <name> 作为应用名" },
+  { flag: "--name <name>", desc: "使用 <name> 作为应用名；在 portless run 中可重复指定以绑定多个主机名" },
   { flag: "--prefix <label>", desc: "设置 worktree 标签（空字符串表示无标签；仅 portless run）" },
-  { flag: "--no-worktree", desc: "跳过 worktree 配置与命名（仅 portless get）" },
+  { flag: "--no-worktree", desc: "跳过 worktree 命名（支持裸模式、run、具名启动与 portless get；在 get 中还会跳过配置加载）" },
+  { flag: "--device", desc: "仅 portless trust：通过二维码在局域网分发本地 CA 证书供手机等设备安装" },
   { flag: "--upstream <value>", desc: "别名后端：https、https://<host>[:<port>] 或 http://<host>[:<port>]（仅 portless alias）" },
   { flag: "--tools <profiles>", desc: "仅 portless mcp：选择 MCP 工具配置组（core、proxy、diagnostics、all，可用逗号分隔）" },
-  { flag: "--json", desc: "以 JSON 输出（仅 portless list、get、doctor；MCP 工具同样支持）" },
+  { flag: "--json", desc: "以 JSON 输出（支持 portless list、get、env、doctor；MCP 工具同样支持）" },
   { flag: "--yes, -y", desc: "跳过确认（仅 portless clean；CI 或无终端时必需）" },
 ];
 
 export const envVars = [
   { name: "PORTLESS_PORT=<number>", desc: "覆盖默认代理端口", group: "配置" },
   { name: "PORTLESS_APP_PORT=<number>", desc: "为应用使用固定端口（同 --app-port）", group: "配置" },
+  { name: "PORTLESS_QUIET=1", desc: "隐藏启动状态行（同 --quiet）", group: "配置" },
+  { name: "PORTLESS_PORT_VAR=<name>", desc: "重命名应用端口环境变量（同 --port-var，默认 PORT）", group: "配置" },
+  { name: "PORTLESS_HOST_VAR=<name>", desc: "重命名应用主机环境变量（同 --host-var，默认 HOST）", group: "配置" },
   { name: "PORTLESS_HTTPS=0", desc: "禁用 HTTPS（同 --no-tls）", group: "配置" },
   { name: "PORTLESS_LAN=1", desc: "设置为 1 时启用 LAN 模式（自动检测 LAN IP）", group: "配置" },
   { name: "PORTLESS_LAN_IP=<address>", desc: "为 LAN 模式固定一个特定 LAN IP", group: "配置" },
@@ -294,37 +321,50 @@ export const envVars = [
   { name: "PORTLESS_WILDCARD=1", desc: "允许未注册子域名回退到父路由", group: "配置" },
   { name: "PORTLESS_SYNC_HOSTS=0", desc: "禁用 /etc/hosts 的自动同步（默认开启）", group: "配置" },
   { name: "PORTLESS_TAILSCALE=1", desc: "在你的 Tailscale 网络上共享应用（同 --tailscale）", group: "配置" },
+  { name: "PORTLESS_TAILSCALE_PORT=<port>", desc: "固定 Tailscale Serve/Funnel 端口（同 --tailscale-port）", group: "配置" },
+  { name: "PORTLESS_TAILSCALE_SERVICE=<1|name|0>", desc: "启用或指定 Tailscale Service 名称（同 --tailscale-service）", group: "配置" },
   { name: "PORTLESS_FUNNEL=1", desc: "通过 Tailscale Funnel 公开共享应用（同 --funnel）", group: "配置" },
-  { name: "PORTLESS_NGROK=1", desc: "通过 ngrok 公开共享应用（同 --ngrok）", group: "配置" },
+  { name: "PORTLESS_NGROK=1", desc: "通过 ngrok 公开共享应用（同 --ngrok；设为 0 禁用）", group: "配置" },
+  { name: "PORTLESS_NGROK_CUSTOM_URL=<url>", desc: "固定自定义或静态 ngrok URL（同 --ngrok-url）", group: "配置" },
+  { name: "PORTLESS_NETBIRD=1", desc: "通过 NetBird 共享应用（设为 0 禁用）", group: "配置" },
+  { name: "PORTLESS_NETBIRD_PASSWORD=<pw>", desc: "设置 NetBird 访问密码（隐含 --netbird）", group: "配置" },
+  { name: "PORTLESS_NETBIRD_PIN=<code>", desc: "设置 NetBird 访问 PIN 码（隐含 --netbird）", group: "配置" },
+  { name: "PORTLESS_NETBIRD_GROUPS=<csv>", desc: "设置逗号分隔的 NetBird 用户组（隐含 --netbird）", group: "配置" },
   { name: "PORTLESS_UNPRIVILEGED=1", desc: "不用 sudo 绑定 1024 以下端口（同 --unprivileged）", group: "配置" },
   { name: "PORTLESS_CLOUDFLARE=1", desc: "通过 Cloudflare Quick Tunnel 公开共享应用（同 --cloudflare）", group: "配置" },
   { name: "PORTLESS_STATE_DIR=<path>", desc: "覆盖状态目录", group: "配置" },
   { name: "PORTLESS=0", desc: "绕过代理，直接运行命令（使用默认端口；get、list 等命令仍正常运行）", group: "配置" },
-  { name: "PORT", desc: "子进程应监听的临时端口", group: "注入到子进程" },
-  { name: "HOST", desc: "通常为 127.0.0.1（LAN 模式下 Expo 会省略）", group: "注入到子进程" },
+  { name: "PORT", desc: "子进程应监听的临时端口（可通过 portVar 重命名）", group: "注入到子进程" },
+  { name: "HOST", desc: "通常为 127.0.0.1（LAN 模式下 Expo 以及 bun --bun 会省略；可通过 hostVar 重命名）", group: "注入到子进程" },
   { name: "PORTLESS_URL", desc: "主要公开 URL（例如 https://myapp.localhost）", group: "注入到子进程" },
+  { name: "PORTLESS_URL_<APP>", desc: "Monorepo 启动时注入的各被代理应用 URL（基础名大写，点与连字符替换为下划线）", group: "注入到子进程" },
   { name: "PORTLESS_TAILSCALE_URL", desc: "应用的 Tailscale URL（当 --tailscale 生效时）", group: "注入到子进程" },
   { name: "PORTLESS_NGROK_URL", desc: "应用的 ngrok URL（当 --ngrok 生效时）", group: "注入到子进程" },
+  { name: "PORTLESS_NETBIRD_URL", desc: "应用的 NetBird URL（当 --netbird 生效时）", group: "注入到子进程" },
   { name: "PORTLESS_CLOUDFLARE_URL", desc: "应用的 Cloudflare URL（当 --cloudflare 生效时）", group: "注入到子进程" },
-  { name: "NODE_EXTRA_CA_CERTS", desc: "portless CA 的路径（当 HTTPS 生效时）", group: "注入到子进程" },
+  { name: "NODE_EXTRA_CA_CERTS", desc: "portless CA 的路径（当 HTTPS 生效时；若已设置则合并原有证书包）", group: "注入到子进程" },
 ];
 
 export const configFields = [
   { field: "name", type: "string", def: "推断", desc: "基础应用名。Git worktree 前缀仍然生效。" },
   { field: "script", type: "string", def: '"dev"', desc: "要运行的 package.json 脚本名。" },
   { field: "appPort", type: "number", def: "自动", desc: "子进程的固定端口。" },
+  { field: "portVar", type: "string", def: '"PORT"', desc: "传递应用端口的环境变量名。也可通过 --port-var 或 PORTLESS_PORT_VAR 设置。" },
+  { field: "hostVar", type: "string", def: '"HOST"', desc: "传递应用主机的环境变量名。也可通过 --host-var 或 PORTLESS_HOST_VAR 设置。" },
   { field: "proxy", type: "boolean", def: "自动", desc: "是否经由代理路由。自动检测。" },
   { field: "apps", type: "object", def: "", desc: "工作区包的覆盖配置，以相对路径作为键。" },
-  { field: "worktree", type: "object", def: "", desc: "Worktree 标签风格与主机名模板。根配置为每个应用的默认值；apps 条目按键覆盖。" },
+  { field: "worktree", type: "object", def: "", desc: "Worktree 标签风格与主机名布局（prefix、hostnameTemplate、flat、base）。根配置为每个应用的默认值；apps 条目按键覆盖。" },
   { field: "turbo", type: "boolean", def: "true", desc: "设为 false 以使用直接派生，而不是 turborepo。" },
 ];
 
 export const requirements = [
   { label: "Node.js", value: "24+" },
+  { label: "Bun", value: "1.4.4+（可选，在 Bun 下运行 HTTPS 代理时需要）" },
   { label: "macOS", value: "" },
   { label: "Linux", value: "" },
   { label: "Windows", value: "" },
   { label: "Tailscale CLI", value: "可选" },
   { label: "ngrok CLI", value: "可选" },
+  { label: "NetBird CLI", value: "可选" },
   { label: "cloudflared CLI", value: "可选" },
 ];

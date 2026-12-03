@@ -24,8 +24,10 @@ export function Sharing() {
         <DocP>
           LAN 模式依赖于 portless 已经派生的系统 mDNS 工具：macOS 自带 <InlineCode>dns-sd</InlineCode>，而 Linux 使用来自{" "}
           <InlineCode>avahi-utils</InlineCode> 的 <InlineCode>avahi-publish-address</InlineCode>（通过{" "}
-          <InlineCode>sudo apt install avahi-utils</InlineCode> 或你发行版的等效命令安装）。如果命令缺失或你的网络不可达，
-          <InlineCode>portless proxy start --lan</InlineCode> 会打印相关错误并退出。
+          <InlineCode>sudo apt install avahi-utils</InlineCode> 或你发行版的等效命令安装）。Windows 不支持 mDNS 发布，请改用{" "}
+          <InlineCode>--tailscale</InlineCode>、<InlineCode>--ngrok</InlineCode>、<InlineCode>--netbird</InlineCode> 或{" "}
+          <InlineCode>--cloudflare</InlineCode>。启用 HTTPS 时，可运行 <InlineCode>portless trust --device</InlineCode>{" "}
+          生成二维码让手机等局域网设备安装本地 CA。mDNS 不解析通配符子域名，因此 LAN 模式下 <InlineCode>--wildcard</InlineCode> 仅对本机客户端生效。
         </DocP>
         <h3 className="pt-2 text-[16px] font-semibold text-white">框架注意事项</h3>
         <DocList>
@@ -64,17 +66,21 @@ export function Sharing() {
         </DocP>
         <CodeBlock code={`portless myapp --funnel next dev\n# -> https://devbox.yourteam.ts.net    (公共)`} />
         <Callout>
-          在 <InlineCode>--tailscale</InlineCode> 或 <InlineCode>--funnel</InlineCode> 能够注册 HTTPS URL 之前，必须先启用 Tailscale
-          HTTPS 证书。在 <InlineCode>--funnel</InlineCode> 注册公共 URL 之前，还必须已为 tailnet 和节点启用 Funnel。如果任一设置缺失，portless
-          会在启动子进程之前退出。
+          需要安装并连接 Tailscale CLI（<InlineCode>tailscale up</InlineCode>）。启用 MagicDNS 时需要 Tailscale HTTPS 证书；若关闭了 MagicDNS，
+          <InlineCode>--tailscale</InlineCode> 会自动回退为在节点 Tailscale IP 上通过 TCP 提供 HTTP。Funnel 需要为 tailnet 与节点启用 MagicDNS、HTTPS 与 Funnel。
         </Callout>
         <DocP>
-          在你的 shell 配置文件或 <InlineCode>.env</InlineCode> 中设置 <InlineCode>PORTLESS_TAILSCALE=1</InlineCode>
-          ，即可默认共享每个应用。<InlineCode>portless list</InlineCode> 会同时显示本地和 tailnet URL。Tailscale serve
-          注册会在应用退出时自动清理。
+          使用 <InlineCode>--tailscale-port &lt;port&gt;</InlineCode> 或 <InlineCode>PORTLESS_TAILSCALE_PORT</InlineCode> 可固定共享端口（隐含{" "}
+          <InlineCode>--tailscale</InlineCode>；Serve 支持 1–65535，Funnel 支持 443、8443、10000）。使用{" "}
+          <InlineCode>--tailscale-service[=&lt;name&gt;]</InlineCode> 或 <InlineCode>PORTLESS_TAILSCALE_SERVICE</InlineCode> 可暴露为 Tailscale Service（
+          <InlineCode>https://&lt;service&gt;.&lt;tailnet&gt;</InlineCode>，省略名称时使用应用基础名；需要 MagicDNS、HTTPS 与{" "}
+          <InlineCode>--advertise-tags</InlineCode>，不可与 <InlineCode>--funnel</InlineCode> 或 <InlineCode>--tailscale-port</InlineCode> 同用）。
         </DocP>
         <DocP>
-          需要安装并连接 Tailscale CLI（<InlineCode>tailscale up</InlineCode>），且已启用 Tailscale HTTPS 证书。
+          在 Vite 中使用 Tailscale 或 Funnel 时，portless 会自动将活动共享主机名填入 <InlineCode>__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS</InlineCode>{" "}
+          以便共享 URL 正常加载。在你的 shell 配置文件或 <InlineCode>.env</InlineCode> 中设置 <InlineCode>PORTLESS_TAILSCALE=1</InlineCode>{" "}
+          可默认共享每个应用。<InlineCode>portless list</InlineCode> 会同时显示本地和 tailnet URL；若退出时清理 Tailscale 共享失败，portless 会保留过期路由以便{" "}
+          <InlineCode>portless prune</InlineCode> 或后续 <InlineCode>portless clean</InlineCode> 重试。
         </DocP>
       </DocSection>
 
@@ -84,13 +90,32 @@ export function Sharing() {
           code={`portless myapp --ngrok next dev\n# -> https://myapp.localhost           (本地)\n# -> https://abc123.ngrok.app          (公共)`}
         />
         <DocP>
-          在你的 shell 配置文件或 <InlineCode>.env</InlineCode> 中设置 <InlineCode>PORTLESS_NGROK=1</InlineCode>
-          ，即可在 portless 运行应用时默认启用 ngrok。<InlineCode>portless list</InlineCode> 会同时显示本地和 ngrok
-          URL。ngrok 隧道会在应用退出时自动清理。
+          在你的 shell 配置文件或 <InlineCode>.env</InlineCode> 中设置 <InlineCode>PORTLESS_NGROK=1</InlineCode> 可默认启用（设为{" "}
+          <InlineCode>0</InlineCode> 禁用）。使用 <InlineCode>--ngrok-url &lt;url&gt;</InlineCode> 或{" "}
+          <InlineCode>PORTLESS_NGROK_CUSTOM_URL</InlineCode> 可固定自定义或静态 ngrok URL（隐含 <InlineCode>--ngrok</InlineCode>，并向{" "}
+          <InlineCode>ngrok http</InlineCode> 传递 <InlineCode>--url</InlineCode>）；子进程会通过 <InlineCode>PORTLESS_NGROK_URL</InlineCode> 获得活动隧道地址。
+          <InlineCode>portless list</InlineCode> 会同时显示本地和 ngrok URL，隧道会在应用退出时自动关闭。
         </DocP>
         <DocP>
           需要安装并已认证的 ngrok CLI。如果 ngrok 报告认证错误，运行 <InlineCode>ngrok config add-authtoken &lt;token&gt;</InlineCode>{" "}
           后重试。
+        </DocP>
+      </DocSection>
+
+      <DocSection id="netbird" title="NetBird">
+        <DocP>通过 NetBird 暴露你的开发服务器：</DocP>
+        <CodeBlock code={`portless myapp --netbird next dev`} />
+        <DocP>
+          需先安装 NetBird CLI 并通过 <InlineCode>netbird up</InlineCode> 连接。<InlineCode>--netbird</InlineCode> 或{" "}
+          <InlineCode>PORTLESS_NETBIRD=1</InlineCode> 会运行 <InlineCode>netbird expose</InlineCode>（<InlineCode>PORTLESS_NETBIRD=0</InlineCode>{" "}
+          禁用）。portless 会让子服务保持绑定 <InlineCode>127.0.0.1</InlineCode>，在子进程中设置 <InlineCode>PORTLESS_NETBIRD_URL</InlineCode>，并记录隧道 PID 以便在退出时或通过{" "}
+          <InlineCode>portless prune</InlineCode> 清理。
+        </DocP>
+        <DocP>
+          使用 <InlineCode>--netbird-password &lt;pw&gt;</InlineCode>（<InlineCode>PORTLESS_NETBIRD_PASSWORD</InlineCode>）、
+          <InlineCode>--netbird-pin &lt;code&gt;</InlineCode>（<InlineCode>PORTLESS_NETBIRD_PIN</InlineCode>）与{" "}
+          <InlineCode>--netbird-groups &lt;csv&gt;</InlineCode>（<InlineCode>PORTLESS_NETBIRD_GROUPS</InlineCode>）可配置访问控制，每个选项均隐含{" "}
+          <InlineCode>--netbird</InlineCode>。
         </DocP>
       </DocSection>
 

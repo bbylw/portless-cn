@@ -29,7 +29,7 @@ npm install -g portless
 npm install -D portless
 ```
 
-> portless 仍处于 1.0 之前版本。当按项目安装时，不同贡献者可能运行不同版本。状态目录格式可能在版本之间发生变化，这可能需要重新运行 `portless trust`。
+> portless 仍处于 1.0 之前版本。请通过 `npm install -D portless`（由 lockfile 锁定）或在 `.tool-versions` 等版本管理器配置中固定版本，以便团队成员使用同一版本。状态目录格式可能在版本之间发生变化，这可能需要重新运行 `portless trust`。
 
 ## 运行你的应用
 
@@ -40,7 +40,11 @@ portless myapp next dev
 
 默认启用 HTTPS（带 HTTP/2）。首次运行时，portless 会生成一个本地 CA、信任它，并绑定 443 端口（在 macOS/Linux 上通过 sudo 自动提权）。使用 `--no-tls` 则使用纯 HTTP。
 
-代理在你运行应用时自动启动。会通过 `PORT` 环境变量分配一个随机端口（4000–4999）。大多数框架（Next.js、Express、Nuxt 等）会自动读取该变量。对于忽略 `PORT` 的框架（Vite、VitePlus、VitePress、Astro、React Router、Angular、Expo、React Native、Wrangler），portless 会自动注入正确的 `--port` 参数，并在需要时同时注入匹配的 `--host` 参数（Wrangler 为 `--ip`）。注入会穿透到以框架或已知运行器开头的 package 脚本（`"dev": "vite"`、`"dev": "bunx vite"`）。只有框架的服务端命令会获得这些参数（`dev`、`serve`、`preview`、`start`、裸 `vite` 或 `vite [root]`）；不提供服务的命令（如 `vite build`、`vite optimize`、`vp test` 或 `astro check`）会拒绝这些参数并原样保留。Expo 的连接模式（`--localhost`、`--lan`、`--tunnel`）会被保留，同时仍然注入所分配的端口。portless 无法归类的脚本也会原样保留：在它未跟踪参数语法的 CLI 上，子命令之前的某个参数（`vp --mode dev build`）。当附加参数对其无效时，portless 同样会保留脚本原样：复合命令（`&&`、`|`、`;`）、尾部 `#` 注释、其自身的 `--` 选项终止符、环境前缀（`NODE_ENV=production vite`）、委派给另一个脚本（`"dev": "npm run dev:vite"`），或脚本名之前带有运行器参数（`bun run --bun dev`）。这些情况会保留它们自己的端口，因此需要你在脚本中自行设置。在使用 Turbo 的 workspace 根目录，Turbo 会自行启动每个包脚本，因此请在框架配置中读取 `PORT` 和 `HOST`（例如 Vite 从 `process.env` 设置 `server.port` 与 `server.host`），或在根目录的 portless 配置中设置 `"turbo": false`，让 portless 启动应用并注入参数。
+代理在你运行应用时自动启动。会通过 `PORT` 环境变量分配一个随机端口（4000–4999）。大多数框架（Next.js、Express、Nuxt 等）会自动读取该变量。对于忽略 `PORT` 的框架（Vite、VitePlus、VitePress、Vinext、Astro、React Router、Angular、Expo、React Native、Wrangler），portless 会自动注入正确的 `--port` 参数，并在需要时同时注入匹配的 `--host` 参数（Wrangler 为 `--ip`，且 `wrangler dev` 还会获得 `--inspector-port 0` 以避免并行 worktree 在 9229 端口冲突）。注入会穿透以框架或已知运行器（`bun`、`bunx`、`npx`、`pnpx`、`yarn`、`pnpm`、`npm`）开头的 package 脚本，因此 `bun vite dev`、`bun --bun vite dev` 与 `bun run --bun dev` 都能获得参数。命令参数还支持 `{PORT}`、`{HOST}` 与 `{PORTLESS_URL}` 占位符，以及 `--port-var` / `--host-var`（或 `portVar` / `hostVar`）重命名环境变量。对 `bun --bun`（或 `-b`），portless 会在子进程环境中省略 `HOST`。在使用 Turbo 的 workspace 根目录，Turbo 会自行启动每个包脚本，因此请在框架配置中读取 `PORT` 和 `HOST`，或设置 `"turbo": false`。
+
+使用 `--quiet` 或 `PORTLESS_QUIET=1` 可隐藏启动状态行；使用 `--no-stdin` 可为 Elixir、Phoenix、Erlang 等交互式 stdin 运行时分离 stdin；重复 `--name` 可让单个开发服务器绑定多个主机名。兄弟进程（如 Vitest、Playwright）可通过 `eval "$(portless env)"` 或 `eval "$(portless env APP_URL=web API_URL=api)"` 导出合并后的 `NODE_EXTRA_CA_CERTS`、LAN 模式与服务 URL。
+
+访问 `portless.localhost`（或 `portless.<tld>`）可查看活动路由仪表板；404 页面中指向运行中应用的链接会保留原始请求路径与查询参数。
 
 如果被包装的命令会自我守护（进程退出，但它启动的服务器仍在已分配的端口上监听），portless 会让路由继续指向该服务器并打印其 PID。服务器停止时，路由随之移除。
 
@@ -70,7 +74,7 @@ portless        # -> 运行 "dev" 脚本，https://<project>.localhost
 portless        # -> 运行 "dev" 脚本，https://myapp.localhost
 ```
 
-脚本默认为 `"dev"`。若配置中未设置名称，则从 `package.json` 推断。只有 `worktree` 选项会从 workspace 根目录继承到包目录；`name`、`script`、`appPort` 和 `proxy` 只作用于当前目录。
+在每个项目目录中，portless 按顺序查找 `portless.json`、`.config/portless.json` 与 `package.json` 中的 `"portless"` 键，使用第一个可用的配置源。脚本默认为 `"dev"`。若配置中未设置名称，则从 `package.json` 推断。只有 `worktree` 选项会从 workspace 根目录继承到包目录；`name`、`script`、`appPort`、`portVar`、`hostVar` 和 `proxy` 只作用于当前目录。
 
 ### Monorepo（多包仓库）
 
@@ -90,7 +94,7 @@ portless        # 在仓库根目录运行：启动所有带 "dev" 脚本的工�
 cd apps/web && portless   # 只启动单个包
 ```
 
-`apps` 映射是可选的，仅在需要覆盖名称时使用。未列出的包仍会被自动发现，名称从其 `package.json` 推断。
+在 monorepo 启动中，每个被代理应用还会获得所有被代理应用的 `PORTLESS_URL_<APP>` 环境变量（基础名大写，点与连字符替换为下划线）。在已链接的 worktree 中，除 `worktree.hostnameTemplate` 外，还支持 `worktree.flat: true`（合并为单个 DNS 标签）与 `worktree.base`（在匹配的 DNS 后缀前插入 worktree 标签），以及 `--no-worktree`（跳过 worktree 命名）。
 
 若没有 `apps` 映射，主机名遵循 `<package>.<project>.localhost` 约定。项目名称取自工作区包中最常见的 npm scope（例如 `@myorg/web` 与 `@myorg/api` 产生 `myorg`），回退到工作区根目录名。如果某个包的短名与项目名相同，它会得到裸 `<project>.localhost`，不会重复。
 
@@ -101,9 +105,11 @@ cd apps/web && portless   # 只启动单个包
 | `name`     | string  | 推断     | 基础应用名。Git worktree 前缀仍然生效。                              |
 | `script`   | string  | `"dev"`  | 要运行的 `package.json` 脚本名。                                     |
 | `appPort`  | number  | 自动     | 子进程的固定端口。                                                   |
+| `portVar`  | string  | `"PORT"` | 传递应用端口的环境变量名（也可通过 `--port-var` 或 `PORTLESS_PORT_VAR` 设置）。 |
+| `hostVar`  | string  | `"HOST"` | 传递应用主机的环境变量名（也可通过 `--host-var` 或 `PORTLESS_HOST_VAR` 设置）。 |
 | `proxy`    | boolean | 自动     | 是否经由代理路由。自动检测。                                         |
 | `apps`     | object  |          | 工作区包的覆盖配置，以相对路径作为键。                               |
-| `worktree` | object  |          | Worktree 标签风格与主机名模板。根配置为每个应用的默认值；`apps` 条目按键覆盖。 |
+| `worktree` | object  |          | Worktree 标签风格与主机名布局（`prefix`、`hostnameTemplate`、`flat`、`base`）。根配置为每个应用的默认值；`apps` 条目按键覆盖。 |
 | `turbo`    | boolean | `true`   | 设为 `false` 以使用直接派生，而不是 turborepo。                      |
 
 每个 `apps` 条目的形状相同（`name`、`script`、`appPort`、`proxy`、`worktree`）。存在 `apps` 时，顶层字段仅在单应用模式下生效；`worktree` 例外，它为每个应用提供默认值，并可由 `apps` 条目按键覆盖。
@@ -453,6 +459,16 @@ portless myapp --ngrok next dev
 
 需要安装并已认证的 ngrok CLI。如果 ngrok 报告认证错误，运行 `ngrok config add-authtoken <token>` 后重试。
 
+## NetBird 共享
+
+通过 NetBird 暴露开发服务器：
+
+```bash
+portless myapp --netbird next dev
+```
+
+需先安装 NetBird CLI 并通过 `netbird up` 连接。`--netbird` 或 `PORTLESS_NETBIRD=1` 会运行 `netbird expose`（`PORTLESS_NETBIRD=0` 禁用），在子进程中设置 `PORTLESS_NETBIRD_URL`，并记录隧道 PID 以便退出时或通过 `portless prune` 清理。支持 `--netbird-password`、`--netbird-pin` 与 `--netbird-groups`（及其 `PORTLESS_NETBIRD_*` 环境变量）。
+
 ## Cloudflare 共享
 
 通过 Cloudflare Quick Tunnel 将开发服务器暴露到公共互联网，无需 Cloudflare 账号：
@@ -511,10 +527,12 @@ services:
 portless                        # 通过代理运行 dev 脚本
 portless                        # 在 monorepo 根目录运行：运行所有工作区包
 portless -- [args...]           # 把 -- 之后的参数传给脚本
-portless run [--name <name>] [--prefix <label>] [cmd] [args...]  # 推断名称，通过代理运行
+portless run [--name <name>] [--prefix <label>] [--no-worktree] [cmd] [args...]  # 推断名称，通过代理运行
 portless <name> <cmd> [args...]  # 在 https://<name>.localhost 运行应用
 portless get <name>              # 打印服务的 URL（用于脚本或环境变量中的跨服务引用）
-portless get <name> --json       # 以 JSON 打印名称、主机名与 URL
+portless get <name> --json       # 以 JSON 打印名称、主机名与 URL（匹配活动路由时含 port）
+portless env [name] [VAR=name...] [--no-worktree] [--json]  # 为兄弟进程导出 CA 信任、LAN 模式与服务 URL
+portless completion <bash|zsh|fish>  # 打印 bash、zsh 或 fish 的 Shell 自动补全脚本
 portless alias <name> <port>     # 注册一条静态路由（例如用于 Docker）
 portless alias <name> <port> --force  # 覆盖已有路由
 portless alias <name> <port> --tld <tld>  # 只在指定 TLD 上注册别名
@@ -528,7 +546,8 @@ portless list                    # 显示活动路由和运行时长
 portless list --json             # 以 JSON 打印路由
 portless doctor                  # 检查代理、路由、DNS 以及 CA 信任
 portless doctor --json           # 以 JSON 打印诊断报告
-portless trust                   # 将本地 CA 添加到系统信任存储
+portless trust                   # 将本地 CA 添加到系统信任存储（Linux 同时更新 Chrome/Chromium NSS）
+portless trust --device          # 通过局域网二维码向手机等设备分发本地 CA 证书（有效 10 分钟）
 portless clean                   # 预览并确认后移除状态、服务、CA 信任项以及 hosts 区块
 portless clean --yes             # 跳过确认执行清理（CI 或无终端时必需）
 portless prune                   # 清理崩溃会话遗留的过期路由、共享与孤立进程（run 启动时也会执行）
@@ -625,7 +644,7 @@ PORTLESS_CLOUDFLARE_URL         应用的 Cloudflare URL（当 --cloudflare 生�
 NODE_EXTRA_CA_CERTS             portless CA 的路径（当 HTTPS 生效时）
 ```
 
-> **保留名称：** `run`、`get`、`alias`、`compose`、`hosts`、`list`、`doctor`、`trust`、`clean`、`prune`、`proxy`、`service` 和 `mcp` 是子命令，不能直接用作应用名。使用 `portless run <cmd>` 从你的项目推断名称，或使用 `portless --name <name> <cmd>` 强制指定任意名称（包括保留名称）。
+> **保留名称：** `run`、`get`、`env`、`alias`、`compose`、`hosts`、`list`、`doctor`、`trust`、`clean`、`prune`、`proxy`、`service`、`completion` 和 `mcp` 是子命令，不能直接用作应用名。使用 `portless run <cmd>` 从你的项目推断名称，或使用 `portless --name <name> <cmd>` 强制指定任意名称（包括保留名称）。
 
 ## MCP 服务器
 
@@ -633,9 +652,9 @@ NODE_EXTRA_CA_CERTS             portless CA 的路径（当 HTTPS 生效时）
 portless mcp [--tools <profiles>]
 ```
 
-启动一个 stdio MCP 服务器，通过标准输入输出交换按行分隔的 JSON-RPC 消息。`--tools` 接受逗号分隔的配置组。默认为 `core`；`default` 是 `core` 的别名，`full` 是 `all` 的别名。
+启动一个 stdio MCP 服务器，通过标准输入输出交换按行分隔的 JSON-RPC 消息。支持 MCP `2026-07-28`（`server/discover` 与按请求 `_meta`）以及旧版 `initialize` 协议 `2025-11-25` 至 `2024-11-05`（含 `2025-03-26` JSON-RPC 批处理）。`--tools` 接受逗号分隔的配置组。默认为 `core`；`default` 是 `core` 的别名，`full` 是 `all` 的别名。
 
-- `core`：`list`、`get`、`alias_add`、`alias_remove`、`tools_profiles`
+- `core`：`list`、`get`、`env`、`alias_add`、`alias_remove`、`tools_profiles`
 - `proxy`：`proxy_start`、`proxy_stop`
 - `diagnostics`：`doctor`、`prune`、`version`
 - `all`：上述配置组中的所有工具
@@ -746,7 +765,17 @@ pnpm format           # 使用 Prettier 格式化所有文件
 ## 需求
 
 - Node.js 24+
+- Bun 1.4.4+（可选，在 Bun 下运行 HTTPS 代理时需要）
 - macOS、Linux 或 Windows
 - Tailscale CLI（可选，用于 `--tailscale` 和 `--funnel`）
 - ngrok CLI（可选，用于 `--ngrok`）
+- NetBird CLI（可选，用于 `--netbird`）
 - cloudflared CLI（可选，用于 `--cloudflare`）
+
+## 社区工具
+
+以下配套工具由各自作者独立维护，并非由 Vercel 维护：
+
+- [portless-manager](https://github.com/SiyeolBaek/portless-manager)：适用于 macOS 的 SwiftBar 菜单栏伴侣工具
+- [portless-studio](https://github.com/keven-bardales/portless-studio)：独立的本地活动路由仪表板
+- [PortlessBar](https://github.com/akshitkrnagpal/portlessbar)：原生 macOS 活动路由菜单栏工具

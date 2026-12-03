@@ -90,6 +90,22 @@ export function CommandReference() {
         </p>
       </DocSection>
 
+      <DocSection id="env-completion" title="兄弟进程与 Shell 补全">
+        <DocP>
+          <InlineCode>portless env</InlineCode> 为不在 <InlineCode>portless run</InlineCode> 下运行的兄弟进程（如 Vitest、Playwright 或本地脚本）打印 shell{" "}
+          <InlineCode>export</InlineCode> 语句，导出合并后的 <InlineCode>NODE_EXTRA_CA_CERTS</InlineCode>、LAN 模式开关与按 worktree 解析的服务 URL：
+        </DocP>
+        <CodeBlock
+          code={`eval "$(portless env)"                          # 导出 CA 信任，LAN 模式下附加 PORTLESS_LAN=1\neval "$(portless env myapp)"                    # 额外导出 PORTLESS_URL\neval "$(portless env APP_URL=web API_URL=api)"  # 将服务 URL 解析到自定义变量\nportless env --json                             # 以 JSON 输出`}
+        />
+        <DocP>
+          <InlineCode>portless completion &lt;bash|zsh|fish&gt;</InlineCode> 打印 Shell 自动补全脚本，可加入对应 Shell 的启动配置：
+        </DocP>
+        <CodeBlock
+          code={`source <(portless completion bash)\neval "$(portless completion zsh)"\nportless completion fish > ~/.config/fish/completions/portless.fish`}
+        />
+      </DocSection>
+
       <DocSection id="alias" title="别名与上游">
         <DocP>
           为不由 portless 管理的服务（例如 Docker 容器）注册静态路由。别名会在过期路由清理中持久保留。
@@ -120,8 +136,9 @@ export function CommandReference() {
         <DocP>
           <InlineCode>portless alias --remove</InlineCode> 只移除并报告 PID 为 0 的路由（包括分离的 Compose
           路由），运行中应用拥有的路由会被保留。它也会移除代理已不再服务的 TLD 上的同名路由，并把这类主机名的最后一个标签视为其
-          TLD；对于之前的多段 TLD，请传入 <InlineCode>--tld</InlineCode> 或完整主机名。<InlineCode>--force</InlineCode>
-          会停止冲突的应用（如果存在）并替换路由，因此该应用在其他 TLD 上的路由也可能消失。
+          TLD；对于之前的多段 TLD，请传入 <InlineCode>--tld</InlineCode> 或完整主机名。重新注册已有别名的名称时，无需{" "}
+          <InlineCode>--force</InlineCode> 即可直接替换该别名（含其上游）；<InlineCode>--force</InlineCode>{" "}
+          用于接管并停止正在运行的应用所拥有的路由，因此该应用在其他 TLD 上的路由也可能消失。
         </DocP>
       </DocSection>
 
@@ -166,10 +183,11 @@ export function CommandReference() {
 
       <DocSection id="reserved-names" title="保留名称">
         <Callout tone="violet">
-          <InlineCode>run</InlineCode>、<InlineCode>get</InlineCode>、<InlineCode>alias</InlineCode>、<InlineCode>compose</InlineCode>、
+          <InlineCode>run</InlineCode>、<InlineCode>get</InlineCode>、<InlineCode>env</InlineCode>、<InlineCode>alias</InlineCode>、<InlineCode>compose</InlineCode>、
           <InlineCode>hosts</InlineCode>、<InlineCode>list</InlineCode>、<InlineCode>doctor</InlineCode>、<InlineCode>trust</InlineCode>、
-          <InlineCode>clean</InlineCode>、<InlineCode>prune</InlineCode>、<InlineCode>proxy</InlineCode>、<InlineCode>service</InlineCode> 和{" "}
-          <InlineCode>mcp</InlineCode> 是子命令，不能直接用作应用名。使用 <InlineCode>portless run &lt;cmd&gt;</InlineCode> 从你的项目推断名称，或使用{" "}
+          <InlineCode>clean</InlineCode>、<InlineCode>prune</InlineCode>、<InlineCode>proxy</InlineCode>、<InlineCode>service</InlineCode>、
+          <InlineCode>completion</InlineCode> 和 <InlineCode>mcp</InlineCode> 是子命令，不能直接用作应用名。使用{" "}
+          <InlineCode>portless run &lt;cmd&gt;</InlineCode> 从你的项目推断名称，或使用{" "}
           <InlineCode>portless --name &lt;name&gt; &lt;cmd&gt;</InlineCode> 强制指定任意名称。
         </Callout>
       </DocSection>
@@ -205,8 +223,9 @@ export function CommandReference() {
           <InlineCode>--flag value</InlineCode> 或 <InlineCode>--flag=value</InlineCode>。
         </DocP>
         <DocP>
-          使用 <InlineCode>portless list --json</InlineCode>、<InlineCode>portless get &lt;name&gt; --json</InlineCode> 或{" "}
-          <InlineCode>portless doctor --json</InlineCode> 可向 stdout 输出单个 JSON 文档，便于脚本读取路由、URL、上游设置与诊断结果。
+          使用 <InlineCode>portless list --json</InlineCode>、<InlineCode>portless get &lt;name&gt; --json</InlineCode>、
+          <InlineCode>portless env --json</InlineCode> 或 <InlineCode>portless doctor --json</InlineCode> 可向 stdout 输出单个 JSON 文档，便于脚本读取路由、URL、环境变量、上游设置与诊断结果。
+          <InlineCode>get --json</InlineCode> 在存在匹配的活动路由时还会包含 <InlineCode>port</InlineCode>；
           <InlineCode>list --json</InlineCode> 保留隧道字段（含 <InlineCode>tailscaleFunnel</InlineCode>）；
           <InlineCode>doctor --json</InlineCode> 报告全部检查项与汇总计数，存在失败项时退出码为 <InlineCode>1</InlineCode>。
         </DocP>

@@ -97,9 +97,10 @@ export const docsGroups: { id: DocsGroupId; label: string; pages: DocsPageMeta[]
           { id: "lan", title: "LAN 模式" },
           { id: "tailscale", title: "Tailscale" },
           { id: "ngrok", title: "ngrok" },
+          { id: "netbird", title: "NetBird" },
           { id: "cloudflare", title: "Cloudflare" },
         ],
-        readmeHeadings: ["## LAN 模式", "## Tailscale 共享", "## ngrok 共享", "## Cloudflare 共享"],
+        readmeHeadings: ["## LAN 模式", "## Tailscale 共享", "## ngrok 共享", "## NetBird 共享", "## Cloudflare 共享"],
       },
       {
         path: "/docs/docker",
@@ -129,6 +130,7 @@ export const docsGroups: { id: DocsGroupId; label: string; pages: DocsPageMeta[]
         group: "reference",
         sections: [
           { id: "commands", title: "命令" },
+          { id: "env-completion", title: "兄弟进程与 Shell 补全" },
           { id: "alias", title: "别名与上游" },
           { id: "options", title: "选项" },
           { id: "env-vars", title: "环境变量" },
