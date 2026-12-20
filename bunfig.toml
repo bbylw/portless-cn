@@ -6,3 +6,5 @@ linker = "isolated"
 globalStore = true
 lockfile = true
 auto = "disable"
+# Supply-chain protection: require packages to be published for at least 3 days (259200s)
+minimumReleaseAge = 259200
