@@ -2,5 +2,7 @@
 smol = true
 
 [install]
+linker = "isolated"
+globalStore = true
 lockfile = true
 auto = "disable"
